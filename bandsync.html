@@ -1,0 +1,174 @@
+‎<!DOCTYPE html>
+‎<html lang="en">
+‎<head>
+‎  <meta charset="UTF-8" />
+‎  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+‎  <title>BandSync Metronome</title>
+‎  <style>
+‎    body {
+‎      font-family: Arial, sans-serif;
+‎      background: #111318;
+‎      color: #f3f4f6;
+‎      display: flex;
+‎      justify-content: center;
+‎      align-items: center;
+‎      min-height: 100vh;
+‎      margin: 0;
+‎    }
+‎    .card {
+‎      background: #1b1f29;
+‎      padding: 28px;
+‎      border-radius: 16px;
+‎      width: 320px;
+‎      text-align: center;
+‎      box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+‎    }
+‎    .bpm {
+‎      font-size: 56px;
+‎      font-weight: bold;
+‎      margin: 12px 0;
+‎      color: #38bdf8;
+‎    }
+‎    input[type="range"] { width: 100%; }
+‎    .beats {
+‎      display: flex;
+‎      justify-content: center;
+‎      gap: 10px;
+‎      margin: 18px 0;
+‎    }
+‎    .dot {
+‎      width: 18px;
+‎      height: 18px;
+‎      border-radius: 50%;
+‎      background: #374151;
+‎    }
+‎    .dot.active { background: #22c55e; transform: scale(1.2); }
+‎    .dot.accent.active { background: #f59e0b; }
+‎    button {
+‎      padding: 12px 24px;
+‎      font-size: 16px;
+‎      border: none;
+‎      border-radius: 10px;
+‎      cursor: pointer;
+‎      background: #22c55e;
+‎      color: #0b110d;
+‎      font-weight: bold;
+‎      width: 100%;
+‎    }
+‎    select {
+‎      margin-top: 12px;
+‎      padding: 8px;
+‎      border-radius: 8px;
+‎      background: #111318;
+‎      color: #fff;
+‎      border: 1px solid #374151;
+‎      width: 100%;
+‎    }
+‎    .note {
+‎      font-size: 12px;
+‎      color: #9ca3af;
+‎      margin-top: 14px;
+‎    }
+‎  </style>
+‎</head>
+‎<body>
+‎  <div class="card">
+‎    <h2>BandSync Metronome</h2>
+‎    <div class="bpm" id="bpmDisplay">120</div>
+‎    <input type="range" id="bpmSlider" min="40" max="240" value="120" />
+‎    <select id="sigSelect">
+‎      <option value="4" selected>4/4 Time</option>
+‎      <option value="3">3/4 Time</option>
+‎      <option value="6">6/8 Time</option>
+‎    </select>
+‎    <div class="beats" id="beats"></div>
+‎    <button id="toggleBtn">Start</button>
+‎    <div class="note">Wired headphone use korle latency kom thakbe.</div>
+‎  </div>
+‎
+‎  <script>
+‎    let ctx = null;
+‎    let isPlaying = false;
+‎    let currentBeat = 0;
+‎    let nextNoteTime = 0;
+‎    let timerId = null;
+‎
+‎    const bpmSlider = document.getElementById("bpmSlider");
+‎    const bpmDisplay = document.getElementById("bpmDisplay");
+‎    const sigSelect = document.getElementById("sigSelect");
+‎    const beatsEl = document.getElementById("beats");
+‎    const toggleBtn = document.getElementById("toggleBtn");
+‎
+‎    function renderDots() {
+‎      const count = parseInt(sigSelect.value, 10);
+‎      beatsEl.innerHTML = "";
+‎      for (let i = 0; i < count; i++) {
+‎        const d = document.createElement("div");
+‎        d.className = "dot" + (i === 0 ? " accent" : "");
+‎        beatsEl.appendChild(d);
+‎      }
+‎    }
+‎
+‎    function playClick(isAccent, time) {
+‎      const osc = ctx.createOscillator();
+‎      const gain = ctx.createGain();
+‎      osc.frequency.value = isAccent ? 1000 : 650;
+‎      gain.gain.setValueAtTime(0.3, time);
+‎      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+‎      osc.connect(gain);
+‎      gain.connect(ctx.destination);
+‎      osc.start(time);
+‎      osc.stop(time + 0.06);
+‎    }
+‎
+‎    function highlightDot(beatIndex) {
+‎      const dots = beatsEl.querySelectorAll(".dot");
+‎      dots.forEach((d, idx) => d.classList.toggle("active", idx === beatIndex));
+‎    }
+‎
+‎    function scheduler() {
+‎      const beatsPerBar = parseInt(sigSelect.value, 10);
+‎      const bpm = parseInt(bpmSlider.value, 10);
+‎      const secondsPerBeat = 60.0 / bpm;
+‎
+‎      while (nextNoteTime < ctx.currentTime + 0.1) {
+‎        playClick(currentBeat === 0, nextNoteTime);
+‎        const beatToShow = currentBeat;
+‎        setTimeout(() => highlightDot(beatToShow), Math.max(0, (nextNoteTime - ctx.currentTime) * 1000));
+‎        nextNoteTime += secondsPerBeat;
+‎        currentBeat = (currentBeat + 1) % beatsPerBar;
+‎      }
+‎      timerId = setTimeout(scheduler, 25);
+‎    }
+‎
+‎    toggleBtn.addEventListener("click", () => {
+‎      if (!isPlaying) {
+‎        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+‎        if (ctx.state === "suspended") ctx.resume();
+‎        currentBeat = 0;
+‎        nextNoteTime = ctx.currentTime + 0.05;
+‎        isPlaying = true;
+‎        toggleBtn.textContent = "Stop";
+‎        scheduler();
+‎      } else {
+‎        isPlaying = false;
+‎        clearTimeout(timerId);
+‎        toggleBtn.textContent = "Start";
+‎        beatsEl.querySelectorAll(".dot").forEach(d => d.classList.remove("active"));
+‎      }
+‎    });
+‎
+‎    bpmSlider.addEventListener("input", () => {
+‎      bpmDisplay.textContent = bpmSlider.value;
+‎    });
+‎
+‎    sigSelect.addEventListener("change", () => {
+‎      currentBeat = 0;
+‎      renderDots();
+‎    });
+‎
+‎    renderDots();
+‎  </script>
+‎</body>
+‎</html>
+‎
